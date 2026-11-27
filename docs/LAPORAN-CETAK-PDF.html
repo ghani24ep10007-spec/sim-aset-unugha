@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Laporan Lengkap SIM-ASET UNUGHA Cilacap — Vercel &amp; Supabase</title>
+<style>
+  body{font-family:Segoe UI,Arial,sans-serif;max-width:860px;margin:32px auto;padding:0 24px;color:#1e293b;line-height:1.6}
+  .cover{border:2px solid #065f46;border-radius:12px;padding:28px;background:#f0fdf4;margin-bottom:28px}
+  h1{color:#065f46;margin:0 0 8px;font-size:24px}
+  h2{color:#065f46;border-bottom:2px solid #d1fae5;padding-bottom:6px;margin-top:28px;font-size:18px}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13px}
+  th,td{border:1px solid #cbd5e1;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#065f46;color:#fff}
+  code{background:#f1f5f9;padding:2px 6px;border-radius:4px;font-size:12px}
+  .btn-print{background:#065f46;color:#fff;border:none;padding:10px 18px;border-radius:8px;cursor:pointer;font-weight:600;margin-bottom:18px}
+  @media print{.btn-print{display:none} body{margin:0;padding:0}}
+</style>
+</head>
+<body>
+<button class="btn-print" onclick="window.print()">Cetak / Simpan sebagai PDF (Ctrl+P)</button>
+<div class="cover">
+  <h1>LAPORAN PRAKTIKUM &amp; DESAIN SISTEM INFORMASI MANAJEMEN ASET (SIM-ASET)</h1>
+  <p><strong>Program Studi Sistem Informasi (Semester 5) — Universitas Nahdlatul Ulama Al Ghazali (UNUGHA) Cilacap</strong></p>
+  <p>Domain Produksi: <code>https://app.syifanur.my.id/</code> &bull; Cloud Vercel: <code>https://ghani-jasa-secsion.vercel.app</code> &bull; Database: <code>Supabase PostgreSQL (No Docker)</code></p>
+</div>
+<h2>BAB I. Pendahuluan &amp; PRD</h2>
+<p>Aplikasi SIM-ASET UNUGHA dirancang untuk mendigitalisasi pencatatan aset kampus (proyektor, kamera, perangkat jaringan, peralatan laboratorium, ruang rapat) serta menggabungkan layanan Portal Jasa WebApp pada arsitektur cloud serverless 24/7 menggunakan React, Vite, Tailwind CSS v4 (Vercel), dan PostgreSQL (Supabase).</p>
+<h2>BAB II. Spesifikasi Kebutuhan (SRS)</h2>
+<table>
+  <tr><th>Kode</th><th>Kategori</th><th>Deskripsi Kebutuhan</th></tr>
+  <tr><td>FR-01</td><td>Fungsional</td><td>Autentikasi dan hak akses berbasis peran (Admin Sarpras, Peminjam, Pimpinan, Auditor, dsb.).</td></tr>
+  <tr><td>FR-02</td><td>Fungsional</td><td>CRUD data aset dengan kode unik permanen dan pencarian berdasarkan kode/nama/kategori.</td></tr>
+  <tr><td>FR-03</td><td>Fungsional</td><td>Pengajuan peminjaman aset berstatus Tersedia otomatis berubah menjadi Menunggu Persetujuan.</td></tr>
+  <tr><td>FR-04</td><td>Fungsional</td><td>Pencatatan tanggal pinjam, rencana kembali, tanggal aktual kembali, dan kondisi fisik barang.</td></tr>
+  <tr><td>FR-05</td><td>Fungsional</td><td>Stock Opname dan Audit Trail append-only untuk seluruh transaksi penting.</td></tr>
+  <tr><td>NFR-01</td><td>Non-Fungsional</td><td>Antarmuka responsif (mobile-first) berbasis Emerald Green (#065F46) dan slate-50.</td></tr>
+  <tr><td>NFR-02</td><td>Non-Fungsional</td><td>Kredensial Supabase disimpan pada .env / Vercel Environment Variables dan dikecualikan lewat .gitignore.</td></tr>
+</table>
+<h2>BAB III. Siklus Hidup Aset &amp; Aturan Bisnis</h2>
+<p>Siklus hidup mencakup 6 tahap: <strong>Perencanaan &rarr; Pengadaan/Penerimaan &rarr; Registrasi &amp; QR &rarr; Penempatan/Peminjaman &rarr; Pemeliharaan &amp; Stock Opname &rarr; Penghapusan (Soft-Delete)</strong>. Kode aset menggunakan pola <code>UGH-[KATEGORI]-[TAHUN]-[URUT]</code>, bersifat unik permanen, tidak boleh dipakai ulang setelah dihapus, dan aset yang sedang dipinjam terkunci dari penghapusan.</p>
+<h2>BAB IV. Perancangan Basis Data (Supabase PostgreSQL)</h2>
+<p>Skema <code>supabase/schema.sql</code> mengintegrasikan 4 entitas inti praktikum (<code>users</code>, <code>categories</code>, <code>assets</code>, <code>loans</code>) dengan entitas desain sistem (<code>org_units</code>, <code>locations</code>, <code>asset_assignments</code>, <code>audit_logs</code>) serta <code>portal_orders</code> untuk Portal Jasa WebApp, lengkap dengan indeks dan Row Level Security (RLS).</p>
+<h2>BAB V. Arsitektur Clean Architecture &amp; Deployment Cloud</h2>
+<p>Struktur memisahkan <code>/docs</code>, <code>/supabase</code>, <code>src/components</code> (<code>Navbar.jsx</code>, <code>Footer.jsx</code>), <code>src/pages</code>, <code>src/services/supabaseClient.js</code>, dan <code>src/utils/formatters.js</code>. Migrasi ke Vercel + Supabase menghilangkan ketergantungan Docker lokal dan Cloudflare Tunnel sehingga <code>app.syifanur.my.id</code> tetap aktif 24/7.</p>
+<h2>BAB VI. Pengujian &amp; Evaluasi Rubrik</h2>
+<table>
+  <tr><th>Kriteria Rubrik Praktikum</th><th>Bobot</th><th>Status Implementasi</th></tr>
+  <tr><td>Kelengkapan Dokumen (/docs: PRD, SRS, UML, ERD, Wireframe)</td><td>35%</td><td>Tersedia lengkap di folder /docs</td></tr>
+  <tr><td>Arsitektur &amp; Konfigurasi (Clean Architecture, Tailwind v4, .env.example)</td><td>35%</td><td>Build produksi lulus 0 error</td></tr>
+  <tr><td>Implementasi Komponen &amp; UI (Navbar.jsx, Footer.jsx, Responsif)</td><td>15%</td><td>Terpisah rapi &amp; responsif desktop/mobile</td></tr>
+  <tr><td>Version Control (GitHub, bebas .env/node_modules, Conventional Commits)</td><td>15%</td><td>Terproteksi .gitignore &amp; &ge; 2 commit</td></tr>
+</table>
+</body>
+</html>

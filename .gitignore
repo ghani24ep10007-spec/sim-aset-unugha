@@ -6,3 +6,5 @@ dist
 .vercel
 _upstream_project_aset
 *.log
+.vercel
+.env*
