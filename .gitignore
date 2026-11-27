@@ -4,4 +4,5 @@ dist
 .env.local
 .env.*.local
 .vercel
+_upstream_project_aset
 *.log

@@ -1,12 +1,12 @@
 -- ============================================================================
--- SKEMA DATABASE TERPADU SIM-ASET UNUGHA CILACAP (SUPABASE POSTGRESQL)
--- Integrasi Modul Praktikum (MVP) + Dokumen Desain Sistem (SIMASET-UNUGHA-DES-001)
--- Jalankan file ini di Supabase Dashboard -> SQL Editor -> Run
+-- SKEMA TERPADU SUPABASE POSTGRESQL (NO DOCKER)
+-- 1. SIM-ASET UNUGHA (Modul Praktikum + Dokumen Desain Sistem)
+-- 2. PORTAL JASA GHANI-JASA-SECSION (app.syifanur.my.id)
+-- Jalankan 1x di Supabase Dashboard -> SQL Editor -> New Query -> Run
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 1. Master Organisasi & Lokasi (Desain Sistem Bab 9)
 CREATE TABLE IF NOT EXISTS org_units (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   kode_unit VARCHAR(20) UNIQUE NOT NULL,
@@ -26,7 +26,6 @@ CREATE TABLE IF NOT EXISTS locations (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Tabel Users / Profil RBAC (Modul Praktikum + Desain Sistem)
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   nidn_nim VARCHAR(40) UNIQUE,
@@ -39,7 +38,6 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 3. Tabel Categories (Modul Praktikum + Desain Sistem)
 CREATE TABLE IF NOT EXISTS categories (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   nama_kategori VARCHAR(100) NOT NULL,
@@ -48,7 +46,6 @@ CREATE TABLE IF NOT EXISTS categories (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 4. Tabel Assets (Kode Unik Permanen — Tidak Boleh Dipakai Ulang)
 CREATE TABLE IF NOT EXISTS assets (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   category_id UUID REFERENCES categories(id) ON DELETE RESTRICT,
@@ -69,7 +66,6 @@ CREATE TABLE IF NOT EXISTS assets (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 5. Tabel Loans / Peminjaman (Modul Praktikum FR-03 & FR-04)
 CREATE TABLE IF NOT EXISTS loans (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID REFERENCES users(id),
@@ -86,7 +82,6 @@ CREATE TABLE IF NOT EXISTS loans (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 6. Histori Penempatan & Pemeliharaan (Desain Sistem Bab 9)
 CREATE TABLE IF NOT EXISTS asset_assignments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   asset_id UUID NOT NULL REFERENCES assets(id),
@@ -98,66 +93,67 @@ CREATE TABLE IF NOT EXISTS asset_assignments (
   alasan TEXT
 );
 
-CREATE TABLE IF NOT EXISTS maintenance_orders (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  asset_id UUID NOT NULL REFERENCES assets(id),
-  pelapor VARCHAR(150),
-  gejala_kerusakan TEXT NOT NULL,
-  tindakan TEXT,
-  biaya NUMERIC(15,2) DEFAULT 0,
-  status VARCHAR(30) DEFAULT 'Terbuka' CHECK (status IN ('Terbuka','Diproses','Selesai')),
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  closed_at TIMESTAMPTZ
-);
-
--- 7. Audit Trail Append-Only (Desain Sistem Bab 13)
 CREATE TABLE IF NOT EXISTS audit_logs (
   log_id BIGSERIAL PRIMARY KEY,
-  actor_email VARCHAR(150),
+  actor_email VARCHAR(150) DEFAULT 'admin@unugha.ac.id',
   action VARCHAR(60) NOT NULL,
   entity_type VARCHAR(60) NOT NULL,
   entity_id TEXT,
-  before_json JSONB,
-  after_json JSONB,
+  detail TEXT,
   event_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Indeks untuk kinerja pencarian cepat (Desain Sistem NFR-01)
+CREATE TABLE IF NOT EXISTS portal_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_code VARCHAR(40) UNIQUE NOT NULL,
+  client_name VARCHAR(140) NOT NULL,
+  client_email VARCHAR(160) NOT NULL,
+  whatsapp VARCHAR(40),
+  package_name VARCHAR(120) NOT NULL,
+  budget NUMERIC(15,2) NOT NULL DEFAULT 3200000,
+  domain_requested VARCHAR(150),
+  brief TEXT NOT NULL,
+  status VARCHAR(60) NOT NULL DEFAULT 'Menunggu Konfirmasi',
+  payment_status VARCHAR(40) NOT NULL DEFAULT 'Menunggu DP',
+  progress INT NOT NULL DEFAULT 15 CHECK (progress BETWEEN 0 AND 100),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_assets_kode ON assets(kode_aset);
 CREATE INDEX IF NOT EXISTS idx_assets_status ON assets(status);
 CREATE INDEX IF NOT EXISTS idx_loans_status ON loans(status_peminjaman);
+CREATE INDEX IF NOT EXISTS idx_orders_code ON portal_orders(order_code);
 
--- Aktifkan RLS & Kebijakan Dasar (Sesuaikan saat Auth Produksi diaktifkan)
 ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE assets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE loans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE portal_orders ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "public_read_categories" ON categories;
-CREATE POLICY "public_read_categories" ON categories FOR SELECT USING (true);
+DROP POLICY IF EXISTS "allow_read_categories" ON categories;
+CREATE POLICY "allow_read_categories" ON categories FOR SELECT USING (true);
 
-DROP POLICY IF EXISTS "public_all_assets" ON assets;
-CREATE POLICY "public_all_assets" ON assets FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "allow_all_assets" ON assets;
+CREATE POLICY "allow_all_assets" ON assets FOR ALL USING (true) WITH CHECK (true);
 
-DROP POLICY IF EXISTS "public_all_loans" ON loans;
-CREATE POLICY "public_all_loans" ON loans FOR ALL USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "allow_all_loans" ON loans;
+CREATE POLICY "allow_all_loans" ON loans FOR ALL USING (true) WITH CHECK (true);
 
-DROP POLICY IF EXISTS "public_read_audit" ON audit_logs;
-CREATE POLICY "public_read_audit" ON audit_logs FOR SELECT USING (true);
-CREATE POLICY "public_insert_audit" ON audit_logs FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS "allow_read_audit" ON audit_logs;
+CREATE POLICY "allow_read_audit" ON audit_logs FOR SELECT USING (true);
+DROP POLICY IF EXISTS "allow_insert_audit" ON audit_logs;
+CREATE POLICY "allow_insert_audit" ON audit_logs FOR INSERT WITH CHECK (true);
 
--- Data Awal (Seed UNUGHA Cilacap)
+DROP POLICY IF EXISTS "allow_all_orders" ON portal_orders;
+CREATE POLICY "allow_all_orders" ON portal_orders FOR ALL USING (true) WITH CHECK (true);
+
 INSERT INTO categories (nama_kategori, kode_prefix) VALUES
   ('Perangkat Multimedia', 'MMD'),
   ('Komputer & Jaringan', 'TIK'),
   ('Peralatan Laboratorium', 'LAB'),
   ('Ruang & Fasilitas', 'RNG')
 ON CONFLICT (kode_prefix) DO NOTHING;
-
-INSERT INTO org_units (kode_unit, nama_unit, jenis_unit) VALUES
-  ('FMIKOM', 'Fakultas Matematika dan Ilmu Komputer (Prodi SI)', 'Fakultas'),
-  ('SARPRAS', 'Biro Sarana dan Prasarana UNUGHA', 'Biro')
-ON CONFLICT (kode_unit) DO NOTHING;
 
 INSERT INTO assets (category_id, kode_aset, nama_aset, merk_spesifikasi, kondisi, status, nilai_perolehan)
 SELECT c.id, v.kode, v.nama, v.spek, v.kondisi, v.status, v.nilai
@@ -169,3 +165,8 @@ FROM (VALUES
 ) AS v(prefix, kode, nama, spek, kondisi, status, nilai)
 JOIN categories c ON c.kode_prefix = v.prefix
 ON CONFLICT (kode_aset) DO NOTHING;
+
+INSERT INTO portal_orders (order_code, client_name, client_email, whatsapp, package_name, budget, domain_requested, brief, status, payment_status, progress) VALUES
+  ('WC-2026-1001', 'PT Nusantara Digital', 'client@syifanur.my.id', '081234567890', 'WebApp Custom Sistem Informasi', 6500000, 'nusantaradigital.my.id', 'Portal manajemen klien dan analitik real-time di Vercel + Supabase.', 'Pengembangan Backend & UI', 'DP Terverifikasi', 70),
+  ('WC-2026-1002', 'Klinik Sehat Cilacap', 'admin@kliniksehat.my.id', '081399887766', 'Company Profile + CMS', 3200000, 'kliniksehat.my.id', 'Profil layanan klinik dan antrean pasien online.', 'Selesai (BAST Terbit)', 'Lunas', 100)
+ON CONFLICT (order_code) DO NOTHING;
