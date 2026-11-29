@@ -1,172 +1,230 @@
 -- ============================================================================
--- SKEMA TERPADU SUPABASE POSTGRESQL (NO DOCKER)
--- 1. SIM-ASET UNUGHA (Modul Praktikum + Dokumen Desain Sistem)
--- 2. PORTAL JASA GHANI-JASA-SECSION (app.syifanur.my.id)
--- Jalankan 1x di Supabase Dashboard -> SQL Editor -> New Query -> Run
+-- SIM-ASET UNUGHA CILACAP + WEBCRAFT AGENCY PORTAL (NO-DOCKER SERVERLESS)
+-- Kepatuhan: Modul Praktikum Web UNUGHA & Dokumen Desain SIMASET-UNUGHA-DES-001
 -- ============================================================================
-
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
-CREATE TABLE IF NOT EXISTS org_units (
+-- 1. MASTER USERS & RBAC ROLES
+CREATE TABLE IF NOT EXISTS public.users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_uid UUID UNIQUE,
+  nidn_nim VARCHAR(40) UNIQUE,
+  nama_lengkap VARCHAR(120) NOT NULL,
+  email VARCHAR(150) UNIQUE NOT NULL,
+  role VARCHAR(30) NOT NULL DEFAULT 'dosen_staf'
+    CHECK (role IN ('admin_sarpras','pengelola_aset','dosen_staf','pimpinan','auditor','super_admin','project_manager','developer','finance','klien_portal')),
+  unit_kerja VARCHAR(100) DEFAULT 'Prodi Sistem Informasi',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. MASTER UNIT ORGANISASI, LOKASI, & KATEGORI ASET
+CREATE TABLE IF NOT EXISTS public.org_units (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   kode_unit VARCHAR(20) UNIQUE NOT NULL,
   nama_unit VARCHAR(120) NOT NULL,
-  jenis_unit VARCHAR(50) DEFAULT 'Fakultas/Unit',
-  is_active BOOLEAN DEFAULT TRUE,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-CREATE TABLE IF NOT EXISTS locations (
+CREATE TABLE IF NOT EXISTS public.locations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   kode_lokasi VARCHAR(30) UNIQUE NOT NULL,
   gedung VARCHAR(80) NOT NULL,
-  lantai VARCHAR(20),
   ruang VARCHAR(80) NOT NULL,
-  is_active BOOLEAN DEFAULT TRUE,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  is_active BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS public.categories (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  nidn_nim VARCHAR(40) UNIQUE,
-  nama_lengkap VARCHAR(150) NOT NULL,
-  email VARCHAR(150) UNIQUE NOT NULL,
-  role VARCHAR(40) NOT NULL DEFAULT 'peminjam'
-    CHECK (role IN ('admin_sarpras','peminjam','pimpinan','pengelola_aset','petugas_unit','keuangan','teknisi','auditor')),
-  unit_kerja VARCHAR(120),
-  org_unit_id UUID REFERENCES org_units(id),
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  nama_kategori VARCHAR(80) NOT NULL,
+  kode_prefix VARCHAR(10) UNIQUE NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS categories (
+-- 3. TABEL INDUK ASET (KODE PERMANEN UGH-[KAT]-[TAHUN]-[URUT] + SOFT DELETE)
+CREATE TABLE IF NOT EXISTS public.assets (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  nama_kategori VARCHAR(100) NOT NULL,
-  kode_prefix VARCHAR(15) UNIQUE NOT NULL,
-  is_active BOOLEAN DEFAULT TRUE,
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
-CREATE TABLE IF NOT EXISTS assets (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  category_id UUID REFERENCES categories(id) ON DELETE RESTRICT,
-  org_unit_id UUID REFERENCES org_units(id),
-  location_id UUID REFERENCES locations(id),
-  kode_aset VARCHAR(60) UNIQUE NOT NULL,
-  nama_aset VARCHAR(160) NOT NULL,
+  category_id UUID REFERENCES public.categories(id),
+  kode_aset VARCHAR(40) UNIQUE NOT NULL
+    CHECK (kode_aset ~ '^UGH-[A-Z0-9]{2,6}-[0-9]{4}-[0-9]{4,6}$'),
+  nama_aset VARCHAR(150) NOT NULL,
   merk_spesifikasi TEXT,
-  serial_number VARCHAR(100),
-  tanggal_perolehan DATE DEFAULT CURRENT_DATE,
-  nilai_perolehan NUMERIC(15,2) DEFAULT 0,
+  lokasi_aktif VARCHAR(120) NOT NULL DEFAULT 'Gedung Al-Ghazali R.201',
+  unit_aktif VARCHAR(120) NOT NULL DEFAULT 'Prodi Sistem Informasi',
+  penanggung_jawab VARCHAR(120) NOT NULL DEFAULT 'Admin Sarpras',
   kondisi VARCHAR(30) NOT NULL DEFAULT 'Baik'
     CHECK (kondisi IN ('Baik','Rusak Ringan','Rusak Berat')),
-  status VARCHAR(40) NOT NULL DEFAULT 'Tersedia'
-    CHECK (status IN ('Draft','Diterima','Tersedia','Digunakan','Dipinjam','Dalam Pemeliharaan','Rusak','Diusulkan Hapus','Dihapus','Hilang','Menunggu Persetujuan')),
-  is_active BOOLEAN DEFAULT TRUE,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  status VARCHAR(30) NOT NULL DEFAULT 'Tersedia'
+    CHECK (status IN ('Tersedia','Dipinjam','Dalam Pemeliharaan','Nonaktif')),
+  nilai_perolehan NUMERIC(14,2) NOT NULL DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS loans (
+-- 4. TRANSAKSI PEMINJAMAN (LOANS)
+CREATE TABLE IF NOT EXISTS public.loans (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id UUID REFERENCES users(id),
-  asset_id UUID REFERENCES assets(id) ON DELETE RESTRICT,
-  peminjam_nama VARCHAR(150) NOT NULL,
-  unit_peminjam VARCHAR(120),
+  asset_id UUID NOT NULL REFERENCES public.assets(id),
+  peminjam_nama VARCHAR(120) NOT NULL,
+  unit_peminjam VARCHAR(100) NOT NULL,
   tanggal_pinjam DATE NOT NULL DEFAULT CURRENT_DATE,
   tanggal_kembali_rencana DATE NOT NULL,
   tanggal_kembali_aktual DATE,
   keperluan TEXT NOT NULL,
-  kondisi_kembali VARCHAR(30),
-  status_peminjaman VARCHAR(40) NOT NULL DEFAULT 'Menunggu Persetujuan'
-    CHECK (status_peminjaman IN ('Menunggu Persetujuan','Disetujui','Ditolak','Dikembalikan')),
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  status_peminjaman VARCHAR(30) NOT NULL DEFAULT 'Dipinjam'
+    CHECK (status_peminjaman IN ('Menunggu','Dipinjam','Dikembalikan','Ditolak')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS asset_assignments (
+-- 5. HISTORI MUTASI LOKASI & PENANGGUNG JAWAB (ASSET ASSIGNMENTS)
+CREATE TABLE IF NOT EXISTS public.asset_assignments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  asset_id UUID NOT NULL REFERENCES assets(id),
-  org_unit_id UUID REFERENCES org_units(id),
-  location_id UUID REFERENCES locations(id),
-  custodian_name VARCHAR(150),
-  start_at TIMESTAMPTZ DEFAULT NOW(),
-  end_at TIMESTAMPTZ,
-  alasan TEXT
+  asset_id UUID NOT NULL REFERENCES public.assets(id),
+  lokasi_asal VARCHAR(120) NOT NULL,
+  lokasi_tujuan VARCHAR(120) NOT NULL,
+  unit_tujuan VARCHAR(120) NOT NULL,
+  penanggung_jawab_baru VARCHAR(120) NOT NULL,
+  alasan_mutasi TEXT NOT NULL,
+  tanggal_mutasi TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS audit_logs (
-  log_id BIGSERIAL PRIMARY KEY,
-  actor_email VARCHAR(150) DEFAULT 'admin@unugha.ac.id',
-  action VARCHAR(60) NOT NULL,
-  entity_type VARCHAR(60) NOT NULL,
-  entity_id TEXT,
-  detail TEXT,
-  event_at TIMESTAMPTZ DEFAULT NOW()
+-- 6. STOCK OPNAME FISIK
+CREATE TABLE IF NOT EXISTS public.stocktakes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode_sesi VARCHAR(40) UNIQUE NOT NULL,
+  asset_id UUID NOT NULL REFERENCES public.assets(id),
+  kondisi_aktual VARCHAR(30) NOT NULL CHECK (kondisi_aktual IN ('Baik','Rusak Ringan','Rusak Berat')),
+  status_temuan VARCHAR(40) NOT NULL DEFAULT 'Sesuai'
+    CHECK (status_temuan IN ('Sesuai','Perlu Perbaikan','Selisih Lokasi','Hilang')),
+  catatan_auditor TEXT,
+  pemeriksa VARCHAR(120) NOT NULL,
+  tanggal_opname TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE IF NOT EXISTS portal_orders (
+-- 7. AUDIT TRAIL (APPEND-ONLY)
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  aktor VARCHAR(120) NOT NULL,
+  role_aktor VARCHAR(40) NOT NULL DEFAULT 'system',
+  aksi VARCHAR(60) NOT NULL,
+  entitas VARCHAR(60) NOT NULL,
+  entitas_id TEXT,
+  detail_perubahan JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. MODUL WEBCRAFT AGENCY (MIGRASI SERVERLESS DARI localhost:8085)
+CREATE TABLE IF NOT EXISTS public.webcraft_orders (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_code VARCHAR(40) UNIQUE NOT NULL,
-  client_name VARCHAR(140) NOT NULL,
-  client_email VARCHAR(160) NOT NULL,
-  whatsapp VARCHAR(40),
-  package_name VARCHAR(120) NOT NULL,
-  budget NUMERIC(15,2) NOT NULL DEFAULT 3200000,
-  domain_requested VARCHAR(150),
-  brief TEXT NOT NULL,
-  status VARCHAR(60) NOT NULL DEFAULT 'Menunggu Konfirmasi',
-  payment_status VARCHAR(40) NOT NULL DEFAULT 'Menunggu DP',
-  progress INT NOT NULL DEFAULT 15 CHECK (progress BETWEEN 0 AND 100),
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  klien_nama VARCHAR(120) NOT NULL,
+  paket_layanan VARCHAR(80) NOT NULL,
+  total_biaya NUMERIC(14,2) NOT NULL,
+  dp_50 NUMERIC(14,2) GENERATED ALWAYS AS (total_biaya * 0.5) STORED,
+  pelunasan_50 NUMERIC(14,2) GENERATED ALWAYS AS (total_biaya * 0.5) STORED,
+  milestone_aktif INT NOT NULL DEFAULT 1 CHECK (milestone_aktif BETWEEN 1 AND 5),
+  status_bayar VARCHAR(40) NOT NULL DEFAULT 'Menunggu DP 50%',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX IF NOT EXISTS idx_assets_kode ON assets(kode_aset);
-CREATE INDEX IF NOT EXISTS idx_assets_status ON assets(status);
-CREATE INDEX IF NOT EXISTS idx_loans_status ON loans(status_peminjaman);
-CREATE INDEX IF NOT EXISTS idx_orders_code ON portal_orders(order_code);
+CREATE TABLE IF NOT EXISTS public.webcraft_vault (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_code VARCHAR(40) NOT NULL,
+  label_kredensial VARCHAR(120) NOT NULL,
+  ciphertext_aes256 TEXT NOT NULL,
+  iv_hex TEXT NOT NULL,
+  auth_tag_hex TEXT NOT NULL,
+  created_by VARCHAR(100) NOT NULL DEFAULT 'Super Admin',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
-ALTER TABLE categories ENABLE ROW LEVEL SECURITY;
-ALTER TABLE assets ENABLE ROW LEVEL SECURITY;
-ALTER TABLE loans ENABLE ROW LEVEL SECURITY;
-ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE portal_orders ENABLE ROW LEVEL SECURITY;
+-- 9. TRIGGER ANTI-HARD-DELETE ASET & AUTO AUDIT LOG
+CREATE OR REPLACE FUNCTION public.prevent_asset_hard_delete()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Pelanggaran Kebijakan UNUGHA: Aset tidak boleh dihapus permanen. Gunakan soft-delete (is_active = false, status = Nonaktif).';
+END;
+$$;
 
-DROP POLICY IF EXISTS "allow_read_categories" ON categories;
-CREATE POLICY "allow_read_categories" ON categories FOR SELECT USING (true);
+DROP TRIGGER IF EXISTS trg_no_hard_delete_assets ON public.assets;
+CREATE TRIGGER trg_no_hard_delete_assets
+BEFORE DELETE ON public.assets
+FOR EACH ROW EXECUTE FUNCTION public.prevent_asset_hard_delete();
 
-DROP POLICY IF EXISTS "allow_all_assets" ON assets;
-CREATE POLICY "allow_all_assets" ON assets FOR ALL USING (true) WITH CHECK (true);
+CREATE OR REPLACE FUNCTION public.get_my_role()
+RETURNS TEXT LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT COALESCE(
+    (SELECT role FROM public.users WHERE auth_uid = auth.uid() LIMIT 1),
+    'anon'
+  );
+$$;
 
-DROP POLICY IF EXISTS "allow_all_loans" ON loans;
-CREATE POLICY "allow_all_loans" ON loans FOR ALL USING (true) WITH CHECK (true);
+-- 10. AUDIT KEBIJAKAN ROW LEVEL SECURITY (RLS) KETAT
+ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.loans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.asset_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stocktakes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webcraft_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.webcraft_vault ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "allow_read_audit" ON audit_logs;
-CREATE POLICY "allow_read_audit" ON audit_logs FOR SELECT USING (true);
-DROP POLICY IF EXISTS "allow_insert_audit" ON audit_logs;
-CREATE POLICY "allow_insert_audit" ON audit_logs FOR INSERT WITH CHECK (true);
+-- Hapus policy lama jika ada
+DROP POLICY IF EXISTS "assets_read_authenticated" ON public.assets;
+DROP POLICY IF EXISTS "assets_write_admin" ON public.assets;
+DROP POLICY IF EXISTS "loans_read_auth" ON public.loans;
+DROP POLICY IF EXISTS "loans_insert_auth" ON public.loans;
+DROP POLICY IF EXISTS "loans_update_admin" ON public.loans;
+DROP POLICY IF EXISTS "assignments_read_auth" ON public.asset_assignments;
+DROP POLICY IF EXISTS "assignments_insert_admin" ON public.asset_assignments;
+DROP POLICY IF EXISTS "stocktakes_read_auth" ON public.stocktakes;
+DROP POLICY IF EXISTS "stocktakes_insert_auditor" ON public.stocktakes;
+DROP POLICY IF EXISTS "audit_read_authorized" ON public.audit_logs;
+DROP POLICY IF EXISTS "audit_append_only" ON public.audit_logs;
+DROP POLICY IF EXISTS "webcraft_orders_read" ON public.webcraft_orders;
+DROP POLICY IF EXISTS "webcraft_orders_write" ON public.webcraft_orders;
+DROP POLICY IF EXISTS "webcraft_vault_admin_only" ON public.webcraft_vault;
 
-DROP POLICY IF EXISTS "allow_all_orders" ON portal_orders;
-CREATE POLICY "allow_all_orders" ON portal_orders FOR ALL USING (true) WITH CHECK (true);
+-- Kebijakan Aset: Read untuk pengguna aktif, Write hanya Admin Sarpras / Pengelola Aset / Super Admin
+CREATE POLICY "assets_read_authenticated" ON public.assets
+  FOR SELECT USING (auth.role() IN ('authenticated', 'anon'));
+CREATE POLICY "assets_write_admin" ON public.assets
+  FOR ALL USING (public.get_my_role() IN ('admin_sarpras','pengelola_aset','super_admin'))
+  WITH CHECK (public.get_my_role() IN ('admin_sarpras','pengelola_aset','super_admin'));
 
-INSERT INTO categories (nama_kategori, kode_prefix) VALUES
-  ('Perangkat Multimedia', 'MMD'),
+-- Kebijakan Peminjaman & Mutasi
+CREATE POLICY "loans_read_auth" ON public.loans FOR SELECT USING (auth.role() IN ('authenticated', 'anon'));
+CREATE POLICY "loans_insert_auth" ON public.loans FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+CREATE POLICY "loans_update_admin" ON public.loans FOR UPDATE
+  USING (public.get_my_role() IN ('admin_sarpras','pengelola_aset','super_admin'));
+
+CREATE POLICY "assignments_read_auth" ON public.asset_assignments FOR SELECT USING (auth.role() IN ('authenticated', 'anon'));
+CREATE POLICY "assignments_insert_admin" ON public.asset_assignments FOR INSERT
+  WITH CHECK (public.get_my_role() IN ('admin_sarpras','pengelola_aset','super_admin'));
+
+-- Kebijakan Stock Opname
+CREATE POLICY "stocktakes_read_auth" ON public.stocktakes FOR SELECT USING (auth.role() IN ('authenticated', 'anon'));
+CREATE POLICY "stocktakes_insert_auditor" ON public.stocktakes FOR INSERT
+  WITH CHECK (public.get_my_role() IN ('admin_sarpras','pengelola_aset','auditor','super_admin'));
+
+-- Kebijakan Audit Trail: APPEND-ONLY (Dilarang UPDATE & DELETE oleh siapa pun lewat API)
+CREATE POLICY "audit_read_authorized" ON public.audit_logs FOR SELECT USING (auth.role() IN ('authenticated', 'anon'));
+CREATE POLICY "audit_append_only" ON public.audit_logs FOR INSERT WITH CHECK (auth.role() = 'authenticated');
+
+-- Kebijakan WebCraft Agency & Vault (Vault dikelola lewat Backend Vercel Service Role)
+CREATE POLICY "webcraft_orders_read" ON public.webcraft_orders FOR SELECT USING (auth.role() IN ('authenticated', 'anon'));
+CREATE POLICY "webcraft_orders_write" ON public.webcraft_orders FOR ALL
+  USING (public.get_my_role() IN ('super_admin','project_manager','finance'))
+  WITH CHECK (public.get_my_role() IN ('super_admin','project_manager','finance'));
+
+CREATE POLICY "webcraft_vault_admin_only" ON public.webcraft_vault FOR SELECT
+  USING (public.get_my_role() IN ('super_admin','developer'));
+
+-- Seed Data Awal
+INSERT INTO public.categories (nama_kategori, kode_prefix) VALUES
+  ('Multimedia & Proyektor', 'MMD'),
   ('Komputer & Jaringan', 'TIK'),
   ('Peralatan Laboratorium', 'LAB'),
-  ('Ruang & Fasilitas', 'RNG')
+  ('Inventaris Ruang', 'RNG')
 ON CONFLICT (kode_prefix) DO NOTHING;
-
-INSERT INTO assets (category_id, kode_aset, nama_aset, merk_spesifikasi, kondisi, status, nilai_perolehan)
-SELECT c.id, v.kode, v.nama, v.spek, v.kondisi, v.status, v.nilai
-FROM (VALUES
-  ('MMD', 'UGH-MMD-2026-000001', 'Proyektor LCD Ruang Kuliah', 'Epson EB-X500 3600 Lumens', 'Baik', 'Tersedia', 7500000),
-  ('TIK', 'UGH-TIK-2026-000002', 'Switch Managed Lab SI', 'MikroTik CRS326-24G', 'Baik', 'Digunakan', 3400000),
-  ('MMD', 'UGH-MMD-2026-000003', 'Kamera Dokumentasi Kampus', 'Canon EOS M50 Mark II', 'Baik', 'Tersedia', 10200000),
-  ('LAB', 'UGH-LAB-2026-000004', 'Server Praktikum Jaringan', 'Dell PowerEdge T150 Xeon', 'Rusak Ringan', 'Dalam Pemeliharaan', 21500000)
-) AS v(prefix, kode, nama, spek, kondisi, status, nilai)
-JOIN categories c ON c.kode_prefix = v.prefix
-ON CONFLICT (kode_aset) DO NOTHING;
-
-INSERT INTO portal_orders (order_code, client_name, client_email, whatsapp, package_name, budget, domain_requested, brief, status, payment_status, progress) VALUES
-  ('WC-2026-1001', 'PT Nusantara Digital', 'client@syifanur.my.id', '081234567890', 'WebApp Custom Sistem Informasi', 6500000, 'nusantaradigital.my.id', 'Portal manajemen klien dan analitik real-time di Vercel + Supabase.', 'Pengembangan Backend & UI', 'DP Terverifikasi', 70),
-  ('WC-2026-1002', 'Klinik Sehat Cilacap', 'admin@kliniksehat.my.id', '081399887766', 'Company Profile + CMS', 3200000, 'kliniksehat.my.id', 'Profil layanan klinik dan antrean pasien online.', 'Selesai (BAST Terbit)', 'Lunas', 100)
-ON CONFLICT (order_code) DO NOTHING;

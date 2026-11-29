@@ -1,7 +1,7 @@
 {
-  "name": "ghani-jasa-secsion",
+  "name": "sim-aset-unugha",
   "private": true,
-  "version": "2.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,7 +13,7 @@
     "lucide-react": "^0.469.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0"
+    "react-router-dom": "^7.1.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
