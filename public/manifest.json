@@ -1,0 +1,8 @@
+{
+  "name": "Ghani Jasa Secsion | Global Enterprise WebApp OS v8.0",
+  "short_name": "Ghani Jasa",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#070b14",
+  "theme_color": "#4f46e5"
+}

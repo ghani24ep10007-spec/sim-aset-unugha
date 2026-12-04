@@ -5,10 +5,12 @@ export default async function handler(req, res) {
   );
   res.status(200).json({
     ok: true,
-    service: 'app.syifanur.my.id Serverless Backend',
-    runtime: 'Vercel Node.js Serverless (100% No-Docker)',
+    brand: 'Ghani Jasa Secsion - Global Enterprise OS v8.0',
+    domain: 'app.syifanur.my.id',
+    whatsapp: '+62 895-6226-68417',
+    ai_support_engine: process.env.OPENROUTER_API_KEY ? 'OpenRouter Live AI' : 'Role-Aware Built-in Copilot',
+    runtime: 'Vercel Serverless Node.js (100% No-Docker)',
     supabase_configured: hasSupabase,
-    modules: ['SIM-ASET UNUGHA', 'WebCraft Agency 5-Role', 'AES-256-GCM Vault', 'Supabase RLS'],
     timestamp: new Date().toISOString()
   });
 }

@@ -1,0 +1,124 @@
+-- GHANI JASA SECSION SUPER WEBAPP + SIM-ASET UNUGHA (STRICT RBAC RLS)
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+CREATE TABLE IF NOT EXISTS public.users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_uid UUID UNIQUE,
+  nama_lengkap VARCHAR(120) NOT NULL,
+  email VARCHAR(150) UNIQUE NOT NULL,
+  role VARCHAR(30) NOT NULL DEFAULT 'klien_portal'
+    CHECK (role IN ('super_admin','project_manager','developer','finance','klien_portal','admin_sarpras','pengelola_aset','dosen_staf','pimpinan','auditor')),
+  unit_kerja VARCHAR(100) DEFAULT 'Ghani Jasa Secsion',
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1. MODUL JASA & PORTAL KLIEN
+CREATE TABLE IF NOT EXISTS public.portal_orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_code VARCHAR(40) UNIQUE NOT NULL,
+  klien_nama VARCHAR(120) NOT NULL,
+  klien_kontak VARCHAR(80),
+  paket_layanan VARCHAR(120) NOT NULL,
+  total_biaya NUMERIC(14,2) NOT NULL DEFAULT 0,
+  dp_50 NUMERIC(14,2) GENERATED ALWAYS AS (total_biaya * 0.5) STORED,
+  pelunasan_50 NUMERIC(14,2) GENERATED ALWAYS AS (total_biaya * 0.5) STORED,
+  milestone_aktif INT NOT NULL DEFAULT 1 CHECK (milestone_aktif BETWEEN 1 AND 5),
+  status_bayar VARCHAR(40) NOT NULL DEFAULT 'Menunggu DP 50%',
+  catatan_brief TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.order_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_code VARCHAR(40) NOT NULL,
+  pengirim VARCHAR(100) NOT NULL,
+  role_pengirim VARCHAR(40) NOT NULL,
+  pesan TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.crm_customers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nama_klien VARCHAR(120) NOT NULL,
+  instansi VARCHAR(120) NOT NULL,
+  segmen VARCHAR(40) NOT NULL CHECK (segmen IN ('VIP Enterprise','Growth UMKM','Kampus & Instansi')),
+  spending_score INT NOT NULL CHECK (spending_score BETWEEN 1 AND 100),
+  estimasi_budget NUMERIC(14,2) NOT NULL DEFAULT 0,
+  kontak_wa VARCHAR(40),
+  status_prospek VARCHAR(40) NOT NULL DEFAULT 'Prospek Baru',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.sla_tickets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  ticket_code VARCHAR(40) UNIQUE NOT NULL,
+  order_code VARCHAR(40) NOT NULL,
+  judul VARCHAR(160) NOT NULL,
+  prioritas VARCHAR(20) NOT NULL CHECK (prioritas IN ('High','Medium','Low')),
+  status_tiket VARCHAR(30) NOT NULL DEFAULT 'Open' CHECK (status_tiket IN ('Open','In Progress','Resolved')),
+  pelapor VARCHAR(100) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2. MODUL SIM-ASET UNUGHA (KODE PERMANEN + SOFT-DELETE)
+CREATE TABLE IF NOT EXISTS public.assets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kode_aset VARCHAR(40) UNIQUE NOT NULL CHECK (kode_aset ~ '^UGH-[A-Z0-9]{2,6}-[0-9]{4}-[0-9]{4,6}$'),
+  nama_aset VARCHAR(150) NOT NULL,
+  merk_spesifikasi TEXT,
+  lokasi_aktif VARCHAR(120) NOT NULL DEFAULT 'Gedung Al-Ghazali R.201',
+  unit_aktif VARCHAR(120) NOT NULL DEFAULT 'Prodi Sistem Informasi',
+  penanggung_jawab VARCHAR(120) NOT NULL DEFAULT 'Admin Sarpras',
+  kondisi VARCHAR(30) NOT NULL DEFAULT 'Baik' CHECK (kondisi IN ('Baik','Rusak Ringan','Rusak Berat')),
+  status VARCHAR(30) NOT NULL DEFAULT 'Tersedia' CHECK (status IN ('Tersedia','Dipinjam','Dalam Pemeliharaan','Nonaktif')),
+  nilai_perolehan NUMERIC(14,2) NOT NULL DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  aktor VARCHAR(120) NOT NULL,
+  role_aktor VARCHAR(40) NOT NULL DEFAULT 'system',
+  aksi VARCHAR(60) NOT NULL,
+  entitas VARCHAR(60) NOT NULL,
+  entitas_id TEXT,
+  detail_perubahan JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE OR REPLACE FUNCTION public.prevent_asset_hard_delete()
+RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'Kebijakan UNUGHA: Aset tidak boleh dihapus permanen. Gunakan soft-delete.';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_no_hard_delete_assets ON public.assets;
+CREATE TRIGGER trg_no_hard_delete_assets BEFORE DELETE ON public.assets FOR EACH ROW EXECUTE FUNCTION public.prevent_asset_hard_delete();
+
+CREATE OR REPLACE FUNCTION public.get_my_role()
+RETURNS TEXT LANGUAGE sql STABLE SECURITY DEFINER AS $$
+  SELECT COALESCE((SELECT role FROM public.users WHERE auth_uid = auth.uid() LIMIT 1), 'anon');
+$$;
+
+ALTER TABLE public.portal_orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_messages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.sla_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "orders_read" ON public.portal_orders;
+DROP POLICY IF EXISTS "orders_manage_internal" ON public.portal_orders;
+DROP POLICY IF EXISTS "audit_read" ON public.audit_logs;
+DROP POLICY IF EXISTS "audit_append_only" ON public.audit_logs;
+
+CREATE POLICY "orders_read" ON public.portal_orders FOR SELECT USING (auth.role() IN ('authenticated','anon'));
+CREATE POLICY "orders_manage_internal" ON public.portal_orders FOR ALL
+  USING (public.get_my_role() IN ('super_admin','project_manager','developer','finance'))
+  WITH CHECK (public.get_my_role() IN ('super_admin','project_manager','developer','finance'));
+CREATE POLICY "audit_read" ON public.audit_logs FOR SELECT USING (auth.role() IN ('authenticated','anon'));
+CREATE POLICY "audit_append_only" ON public.audit_logs FOR INSERT WITH CHECK (auth.role() = 'authenticated');
