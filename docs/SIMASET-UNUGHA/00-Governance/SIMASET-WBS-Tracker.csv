@@ -1,0 +1,12 @@
+Phase,Gate,ID,Task_Summary,PIC,Priority,Status,Evidence_Link
+0-Inisiasi,G0,GOV-01..06,"Kickoff, Project Charter, RACI, Risk/Decision Log, Least Privilege",PM + PO + Tech Lead,M,IN PROGRESS,00-Governance/
+1-Discovery,G1,DIS-01..14,"Validasi AS-IS/TO-BE, Klasifikasi Aset, RBAC/Approval, DEC-01..DEC-13, SRS/RTM",BA + Asset Owner + Finance,M,NOT STARTED,01-Discovery-SRS/
+2-Desain,G2,DES-01..10,"ADR Supabase+Cloudflare, ERD/Schema akademik, API Spec, UI/UX, Threat Model",Architect + DBA + Security,M,IN PROGRESS,02-Design/
+3-Fondasi,G3,FND-01..12,"Repo, CI/CD, Supabase Auth+RBAC+RLS, Audit Immutable, Storage, Monitoring",DevOps + Backend + DBA,M,IN PROGRESS,03-Development/
+4-Modul-Inti,G4,CORE-01..14,"Master Unit/Lokasi/Kategori, Registrasi, Kode Unik QR, Dokumen, Mutasi, Dashboard",Backend + Frontend,M,IN PROGRESS,03-Development/
+5-Operasional,G5,OPS-01..15,"Pemeliharaan, Stock Opname, Penyesuaian, Penghapusan, Laporan, Ekspor, Audit KPI",Backend + Frontend + QA,M,NOT STARTED,03-Development/
+6-Migrasi,G6,MIG-01..10,"Snapshot, Profiling, Mapping, Cleansing, Staging Import, Rekonsiliasi, Runbook",Migration Lead + DBA,M,IN PROGRESS,05-Migration/
+7-SIT-Sec-Perf,G7,TST-01..12,"RTM Final, Unit/Int/E2E Test, Uji Negatif RBAC/RLS, Load Test, Recovery RPO/RTO",QA + Security + DevOps,M,NOT STARTED,04-Testing/
+8-UAT-Pilot,G8,UAT-01..10,"Unit Pilot, UAT Sign-off, SOP/Pelatihan, Service Desk, Cutover Rehearsal",PO + Key User + Trainer,M,NOT STARTED,07-Training-SOP/
+9-GoLive,G9,PRD-01..10,"Readiness Review, Freeze RC, Backup Pre-Cutover, Final Migration, Smoke Test, GO/NO-GO",Sponsor + PO + TI + QA,M,NOT STARTED,08-GoLive-Hypercare/
+10-Hypercare,G10,HYP-01..09,"Monitoring 2 Minggu, Audit Sampel Transaksi, Knowledge Transfer, BAST Penutupan",PM + TI + Asset Owner,M,NOT STARTED,09-Project-Closure/
