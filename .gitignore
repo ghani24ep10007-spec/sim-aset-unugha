@@ -17,3 +17,5 @@ vault-files/
 *.db
 supabase-master.env
 .next/
+
+.env*
